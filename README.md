@@ -123,3 +123,12 @@ npm run preview
 2. **Authorized Discovery APIs**: Server-side integrations with Google Places API, Custom Search JSON API, ImportYeti commercial feeds, and licensed B2B directory APIs.
 3. **Gemini AI Enrichment**: Server-side Gemini API integration for nuanced B2B intent scoring and personalized email drafting (keeping API keys out of client-side code).
 4. **Gmail OAuth 2.0 & Deliverability**: Google OAuth 2.0 consent flow for real email dispatch, MX/SMTP verification, and bounce/reply tracking.
+
+
+## Live Demo
+
+**Dashboard:** https://export-pilot.vercel.app/
+
+**GitHub Repository:** https://github.com/AARTI756/ExportPilot
+
+The application is deployed on Vercel. It is a frontend prototype demonstrating international buyer discovery, buyer database management, email validation, classification, duplicate detection, outreach simulation and reporting.
