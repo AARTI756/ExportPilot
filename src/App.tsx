@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { AuthPage } from './components/auth/AuthPage';
 import { OverviewPage } from './components/pages/OverviewPage';
 import { DiscoveryPage } from './components/pages/DiscoveryPage';
 import { DatabasePage } from './components/pages/DatabasePage';
@@ -15,9 +16,21 @@ import { ReportsPage } from './components/pages/ReportsPage';
 import { SettingsPage } from './components/pages/SettingsPage';
 
 const DashboardShell: React.FC = () => {
-  const { activeSection } = useApp();
+  const { user, authLoading, activeSection } = useApp();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPage />;
+  }
 
   const renderSection = () => {
     switch (activeSection) {
@@ -60,7 +73,6 @@ const DashboardShell: React.FC = () => {
           {renderSection()}
         </main>
       </div>
-      <ToastContainer />
     </div>
   );
 };
@@ -69,6 +81,7 @@ export function App() {
   return (
     <AppProvider>
       <DashboardShell />
+      <ToastContainer />
     </AppProvider>
   );
 }

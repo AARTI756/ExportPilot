@@ -1,134 +1,110 @@
-# ExportPilot – International Buyer Intelligence Dashboard
+# ExportPilot – International Buyer Intelligence & Export CRM
 
-**ExportPilot** is a front-end B2B SaaS prototype designed to help Indian export businesses discover international buyers, maintain a structured buyer database, validate contact syntax, classify B2B prospects, detect duplicate records, and manage personalized outreach campaigns.
+**ExportPilot** is a full-stack B2B international buyer discovery, enrichment, deduplication, AI classification, and SMTP email outreach platform built for export businesses.
 
-The application demonstrates an end-to-end export intelligence workflow using the **India → United States (Singing Bowls)** scenario—targeting US importers, wholesalers, retailers, distributors, wellness stores, and home decor showrooms.
+## Architecture Overview
 
-> **Prototype & Simulation Notice:** Buyer discovery, rule-based "AI" classification, and Gmail outreach sending are **simulated prototype functionality**. No real emails are sent, no live web scraping is performed, and no external APIs (Google Search/Maps, LinkedIn, Gemini AI, Gmail, ImportYeti) are connected.
+- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS + Recharts + Lucide React + PapaParse
+- **Backend API**: Node.js + Express + TypeScript (`server/src/`)
+- **Database**: PostgreSQL / Supabase (`supabase/migrations/001_initial_schema.sql`) with automatic local SQLite (`node:sqlite`) fallback when `DATABASE_URL` is not set
+- **Security**: JWT authentication, bcryptjs password hashing, Helmet security headers, CORS, rate limiting, Zod request validation, Multer file-type/size validation, and server-only API keys/SMTP credentials
 
 ---
 
-## Problem Statement
+## Implemented Modules & Provider Adapters
 
-Finding qualified international buyers for Indian export products (such as handcrafted singing bowls) is slow and fragmented when buyer contact details are scattered across Google Search, Google Maps, LinkedIn, customs/shipment databases like ImportYeti, trade show exhibitor lists, and B2B directories such as ThomasNet. Without a centralized workflow, exporters struggle with malformed emails, duplicate entries across sources, unqualified individual inquiries mixed with B2B leads, and disorganized cold email outreach.
+1. **Authentication & Sender Profiles (`/api/auth`)**
+   - Account registration, login, session verification, and per-user configurable SMTP sender identity (no hardcoded fictional defaults).
+2. **Real International Buyer Discovery (`/api/discovery`)**
+   - Modular provider adapters in `server/src/providers/`:
+     - **Google Places API (New)** (`googlePlaces.ts`): Text Search with field masks, Place ID, full address, city/state/country, website, phone, and Google Maps link.
+     - **Apollo.io API** (`apollo.ts`): Organization search, company enrichment, and B2B contact/email discovery.
+     - **Apify API** (`apify.ts`): Authorized actor run execution, status checks, and dataset retrieval.
+     - **Provider Manager** (`providerManager.ts`): Multi-provider orchestration, short-lived request caching, quota/error handling, and `provider_logs` auditing.
+   - Supports flexible location search (city → state → country expansion suggestions without silently changing the user's location) and optional browser geolocation bias.
+   - **Maximum Results Selector**: `10`, `25`, `50`, `100`, `250`, `500` enforced across providers.
+3. **Cross-Provider Deduplication & Search History (`/api/buyers`, `server/src/services/deduplication.ts`)**
+   - Database-level unique indexes and server-side matching priority:
+     1. Google Place ID / stable external ID
+     2. Normalized website domain
+     3. Normalized business email
+     4. Normalized company name + country + city
+     5. Normalized phone digits
+   - Preserves source provenance (`buyer_sources`) and multiple contacts per company (`buyer_contacts`) without overwriting higher-quality existing data.
+   - Permanent `search_history` tracking raw results, unique results, already-known companies, new unique buyers, and duplicates removed.
+4. **Contact Enrichment & Email Validation (`server/src/services/enrichment.ts`)**
+   - Apollo contact enrichment and optional robots-respecting business website contact-page research (never guesses emails).
+   - Distinguishes `Verified email`, `Provider-reported email`, `Format-valid email`, `Unverified email`, `Invalid email`, and `Missing email`.
+5. **Gemini AI Buyer Classification (`server/src/providers/gemini.ts`)**
+   - Classifies existing sourced companies into business categories (`Importer`, `Wholesaler`, `Retailer`, `Distributor`, `Manufacturer`, `Wellness store`, `Meditation studio`, `Home decor showroom`, `Other`) and relevance tiers (`Relevant buyer`, `Potential buyer`, `Low relevance`, `Individual`, `Unclassified`) with confidence and reasoning, plus manual override.
+6. **Real SMTP Outreach Studio & Attachments (`/api/campaigns`, `server/src/services/smtp.ts`)**
+   - Real individual & bulk SMTP email delivery via Nodemailer (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`).
+   - Validates recipients, excludes invalid/missing/duplicate/suppressed emails, enforces batch limits, and requires explicit user confirmation before dispatch.
+   - Supports real file uploads (`PDF`, `PNG`, `JPG`, `JPEG`, `WEBP`) with MIME/extension/size validation.
+   - Includes an explicit **Simulated Test Mode** for testing without sending real emails.
+7. **Reports, Overview & Integration Settings (`/api/settings`)**
+   - All KPIs and Recharts visualizations are computed directly from database records (no hardcoded statistics or dummy seed buyers in production).
+   - Provider health cards with live **Test Connection** endpoints and **Send Live SMTP Test Email**.
 
-## Objectives
+---
 
-- Centralize international buyer records from multiple discovery channels into a single searchable database.
-- Demonstrate a structured workflow from lead discovery to validation, classification, deduplication, and outreach.
-- Provide transparent, rule-based B2B vs. Individual classification and email syntax verification before outreach.
-- Prevent duplicate outreach across overlapping directory and search imports.
-- Persist workspace state locally in the browser with a one-click demo reset.
+## Setup Instructions
 
-## Features and Modules
+### 1. Prerequisites
+- Node.js 22+ and npm
+- Optional: PostgreSQL or Supabase project (`DATABASE_URL`)
+- Optional: API keys for Google Places, Apollo, Apify, Gemini, and SMTP credentials
 
-1. **Executive Overview (`OverviewPage`)**
-   - Live KPI cards (Total Buyers, Valid Emails, Invalid Emails, B2B Prospects, Duplicate Groups, Outreach Simulated) computed directly from stored records.
-   - Interactive Recharts visualizations: Buyers by Country, Buyer Categories, Lead Sources, and Email Validation Breakdown.
-   - Recent Activity feed and Recent Buyer Records table.
-2. **Buyer Discovery (`DiscoveryPage`)**
-   - Filterable demo catalog across product keyword, target country, state/region, city, buyer category, and source platform (`Google Search`, `Google Maps`, `LinkedIn`, `Business Directory`, `Trade Show Directory`, `ImportYeti`, `ThomasNet`, `Manual Entry`).
-   - One-click **Add to Database** with duplicate awareness.
-3. **Buyer Database (`DatabasePage`)**
-   - Full CRUD table with 18+ structured buyer fields, search, multi-faceted filtering, column sorting, pagination, detail inspection modal, confirmation-protected delete, and **PapaParse** CSV import/export.
-4. **Email Validation (`ValidationPage`)**
-   - Front-end RFC-style email syntax verification (`Valid format`, `Invalid format`, `Missing email`), diagnostic explanations, and inline email editing with `Enter`/`Escape` support.
-5. **AI Classification (`ClassificationPage`)**
-   - Transparent rule-based classification (`B2B`, `Individual`, `Unclassified`) inspecting company suffixes, job titles, and website domains, labeled **"Demo classification – AI integration not connected"**.
-6. **Duplicate Detection (`DuplicatesPage`)**
-   - Flags duplicate clusters by normalized email, normalized website domain, and company name + country, allowing manual review and selection of which record to retain.
-7. **Outreach Studio (`OutreachPage`)**
-   - Campaign composer with personalization placeholders (`{{contact_name}}`, `{{company_name}}`, `{{product_name}}`, `{{country}}`), live recipient preview, recipient validation summary, PDF attachment toggle, draft saving, and simulated sending.
-8. **Campaign History (`CampaignsPage`)**
-   - Tracks saved drafts and simulated campaigns, with a details modal showing per-recipient delivery breakdown and the ability to simulate sending a saved draft.
-9. **Reports (`ReportsPage`)**
-   - Analytics across country distribution, buyer categories, lead source performance, email validity, B2B vs. individual split, and campaign activity, plus CSV report export.
-10. **Settings & Integration Readiness (`SettingsPage`)**
-    - Displays integration readiness cards for Google Search/Maps, LinkedIn, Gemini AI, Gmail, ImportYeti, and Business Directories (all marked **"Not connected – prototype"**), plus `localStorage` reset controls.
-
-## Technology Stack
-
-- **Frontend Framework**: React 19 + TypeScript + Vite 8
-- **Styling**: Tailwind CSS v4
-- **Charts**: Recharts
-- **Icons**: Lucide React
-- **CSV Processing**: PapaParse
-- **Persistence**: Browser `localStorage`
-
-## System Workflow
-
-```text
-Buyer Discovery (Demo Catalog) / CSV Import / Manual Entry
-        │
-        ▼
-  Buyer Database (Centralized CRUD Store in localStorage)
-        │
-        ├──▶ Email Validation (Syntax Check & Inline Fix)
-        ├──▶ AI Classification (Rule-Based B2B / Individual Tagging)
-        └──▶ Duplicate Detection (Email / Domain / Company+Country Review)
-                │
-                ▼
-         Outreach Studio (Merge Tags, Live Preview, Simulate Send)
-                │
-                ▼
-    Campaign History & Reports (Simulated Logs & Analytics)
-```
-
-## Sample Data Explanation
-
-- The workspace initializes with **16 fictional buyer records** (marked with a `Demo` badge) and **8 discovery catalog leads** centered on the **India → United States Singing Bowls** export scenario.
-- All sample email addresses and websites use reserved documentation domains (`example.com`, `example.org`, `example.net`). No real personal contact details are included.
-- Deliberate data quality issues are seeded for demonstration:
-  - **2 invalid email formats** (`sales@sedonaspirit` missing TLD, `orders@@zenhomegallery.example.net` double `@`)
-  - **2 missing email addresses**
-  - **2 unclassified records**
-  - **4 duplicate clusters** across shared emails, shared domains, and matching company + country pairs
-  - **1 pre-populated simulated campaign** in Campaign History
-
-## Installation and Local Execution
-
-Prerequisites: Node.js 20+ and npm.
+### 2. Environment Configuration
+Copy `.env.example` to `.env` and fill in your credentials:
 
 ```bash
-# 1. Install dependencies
+cp .env.example .env
+```
+
+See `.env.example` for all supported variables (`JWT_SECRET`, `DATABASE_URL`, `GOOGLE_PLACES_API_KEY`, `APOLLO_API_KEY`, `APIFY_API_TOKEN`, `APIFY_ACTOR_ID`, `GEMINI_API_KEY`, `SMTP_*`). Never expose secrets in `VITE_*` variables.
+
+### 3. Database Migration (PostgreSQL / Supabase)
+If using PostgreSQL or Supabase, run the migration file in your database:
+
+```bash
+psql "$DATABASE_URL" -f supabase/migrations/001_initial_schema.sql
+```
+
+*(If `DATABASE_URL` is omitted in local development, ExportPilot automatically initializes a local SQLite database at `data/exportpilot.db`.)*
+
+### 4. Local Development
+
+```bash
 npm install
-
-# 2. Start the development server
-npm run dev
+npm run dev:all
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`).
+- Frontend: `http://localhost:5173` (proxies `/api` to `http://localhost:4000`)
+- Backend API: `http://localhost:4000`
 
-## Production Build Instructions
+### 5. Production Build & Tests
 
 ```bash
-# Type-check with TypeScript and build production bundle into dist/
-npm run build
+# Run automated backend & service tests
+npm test
 
-# Optional: preview the production build locally
-npm run preview
+# Build frontend (dist/) and backend (dist-server/)
+npm run build
+npm run build:server
+
+# Start compiled backend server
+npm run start:server
 ```
 
-## Prototype Limitations
+---
 
-- **No Live Discovery or Scraping**: Buyer Discovery filters a local static demo catalog; it does not query Google, LinkedIn, or ImportYeti.
-- **Syntax-Only Email Validation**: Email validation checks format/syntax rules only; it does not perform DNS/MX lookups or SMTP mailbox verification.
-- **Rule-Based Classification**: AI Classification uses deterministic keyword/domain rules rather than a live Gemini AI API call.
-- **Simulated Email Sending**: Outreach Studio updates local campaign logs and buyer statuses without connecting to Gmail or sending real emails.
-- **Browser-Local Persistence**: Data is stored in `localStorage` (`exportpilot_buyers_v1`, `exportpilot_campaigns_v1`, `exportpilot_activities_v1`) and is scoped to the current browser.
+## Integration Status
 
-## Future Enhancements & API Integration Roadmap
-
-1. **Backend & Authentication**: Node.js/FastAPI backend with PostgreSQL/Supabase and role-based user authentication.
-2. **Authorized Discovery APIs**: Server-side integrations with Google Places API, Custom Search JSON API, ImportYeti commercial feeds, and licensed B2B directory APIs.
-3. **Gemini AI Enrichment**: Server-side Gemini API integration for nuanced B2B intent scoring and personalized email drafting (keeping API keys out of client-side code).
-4. **Gmail OAuth 2.0 & Deliverability**: Google OAuth 2.0 consent flow for real email dispatch, MX/SMTP verification, and bounce/reply tracking.
-
-
-## Live Demo
-
-**Dashboard:** https://export-pilot.vercel.app/
-
-**GitHub Repository:** https://github.com/AARTI756/ExportPilot
-
-The application is deployed on Vercel. It is a frontend prototype demonstrating international buyer discovery, buyer database management, email validation, classification, duplicate detection, outreach simulation and reporting.
+- **Working without external credentials**: Authentication & JWT sessions, PostgreSQL/SQLite persistence, Buyer Database CRUD, CSV import/export, cross-provider deduplication, duplicate merging, email syntax validation, suppression list, attachment validation, campaign history, and Simulated Test Mode.
+- **Awaiting credentials (`.env`) for live external execution**:
+  - Google Places API (`GOOGLE_PLACES_API_KEY`)
+  - Apollo.io API (`APOLLO_API_KEY`)
+  - Apify API (`APIFY_API_TOKEN`, `APIFY_ACTOR_ID`)
+  - Gemini AI (`GEMINI_API_KEY`)
+  - SMTP Email Delivery (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`)

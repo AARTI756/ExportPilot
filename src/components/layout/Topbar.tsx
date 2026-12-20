@@ -1,60 +1,58 @@
 import React from 'react';
-import { Menu, RotateCcw } from 'lucide-react';
+import { Menu, RefreshCw, LogOut } from 'lucide-react';
 import type { NavSection } from '../../types/buyer';
 import { useApp } from '../../context/AppContext';
+import { ApiStatusPanel } from './ApiStatusPanel';
 
 interface TopbarProps {
   onOpenMobile: () => void;
 }
 
-const SECTION_META: Record<
-  NavSection,
-  { title: string; subtitle: string }
-> = {
+const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   overview: {
     title: 'Executive Overview',
-    subtitle: 'Live metrics derived from your stored international buyer pipeline.',
+    subtitle: 'Live metrics computed from your persistent buyer database.',
   },
   discovery: {
     title: 'Buyer Discovery',
-    subtitle: 'Filter curated demo buyer leads by product, geography, category, and source.',
+    subtitle: 'Search international businesses via authorized external data providers.',
   },
   database: {
     title: 'Buyer Database',
-    subtitle: 'Manage international prospects, import/export CSVs, and inspect contact records.',
+    subtitle: 'Persistent international buyer CRM with provenance, contacts, and CSV import/export.',
   },
   validation: {
     title: 'Email Validation',
-    subtitle: 'Verify email syntax and identify missing or malformed contact addresses.',
+    subtitle: 'Distinguish verified, provider-reported, format-valid, invalid, and missing emails.',
   },
   classification: {
     title: 'AI Classification',
-    subtitle: 'Transparent rule-based B2B vs. Individual buyer categorization (demo mode).',
+    subtitle: 'Gemini-powered buyer relevance & category classification with manual override.',
   },
   duplicates: {
     title: 'Duplicate Detection',
-    subtitle: 'Review overlapping records by email, domain, or company + country.',
+    subtitle: 'Cross-provider deduplication by Place ID, domain, email, company, and phone.',
   },
   outreach: {
     title: 'Outreach Studio',
-    subtitle: 'Compose personalized export outreach campaigns and simulate delivery.',
+    subtitle: 'Compose personalized campaigns with real SMTP delivery and attachments.',
   },
   campaigns: {
     title: 'Campaign History',
-    subtitle: 'Inspect saved drafts, simulated sends, and per-recipient delivery logs.',
+    subtitle: 'Track SMTP acceptances, failures, excluded recipients, and retries.',
   },
   reports: {
     title: 'Intelligence Reports',
-    subtitle: 'Visual analytics across markets, categories, sources, and outreach.',
+    subtitle: 'Real-time analytics across countries, categories, providers, and outreach.',
   },
   settings: {
-    title: 'Workspace Settings & Integrations',
-    subtitle: 'Integration readiness status and prototype data management.',
+    title: 'Settings & API Providers',
+    subtitle: 'Manage sender identity, test API/SMTP connections, and view diagnostics.',
   },
 };
 
 export const Topbar: React.FC<TopbarProps> = ({ onOpenMobile }) => {
-  const { activeSection, resetDemoData } = useApp();
+  const { activeSection, refreshAll, dataLoading, logout } = useApp();
   const meta = SECTION_META[activeSection];
 
   return (
@@ -78,18 +76,28 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobile }) => {
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 shrink-0">
-        <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-          Demo Prototype
-        </span>
+      <div className="flex items-center gap-2 shrink-0">
+        <ApiStatusPanel />
         <button
           type="button"
-          onClick={resetDemoData}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors"
-          title="Reset all buyers, campaigns, and logs to initial sample data"
+          onClick={() => refreshAll()}
+          disabled={dataLoading}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+          title="Refresh workspace data"
         >
-          <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-          <span className="hidden sm:inline">Reset Demo Data</span>
+          <RefreshCw
+            className={`w-3.5 h-3.5 text-slate-500 ${dataLoading ? 'animate-spin' : ''}`}
+          />
+          <span className="hidden sm:inline">Refresh</span>
+        </button>
+        <button
+          type="button"
+          onClick={logout}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+          title="Sign out"
+        >
+          <LogOut className="w-3.5 h-3.5 text-slate-500" />
+          <span className="hidden sm:inline">Sign Out</span>
         </button>
       </div>
     </header>

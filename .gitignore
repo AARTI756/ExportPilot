@@ -12,6 +12,15 @@ dist
 dist-ssr
 *.local
 
+# Environment & local databases
+.env
+.env.*
+!.env.example
+data/
+uploads/
+*.sqlite
+*.db
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

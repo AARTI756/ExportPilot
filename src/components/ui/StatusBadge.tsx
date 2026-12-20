@@ -1,13 +1,7 @@
 import React from 'react';
 
 interface StatusBadgeProps {
-  variant:
-    | 'success'
-    | 'warning'
-    | 'error'
-    | 'info'
-    | 'neutral'
-    | 'demo';
+  variant: 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'demo';
   children: React.ReactNode;
   dot?: boolean;
 }
@@ -34,32 +28,32 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   variant,
   children,
   dot = false,
-}) => {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${VARIANT_CLASSES[variant]}`}
-    >
-      {dot && <span className={`w-1.5 h-1.5 rounded-full ${DOT_CLASSES[variant]}`} />}
-      {children}
-    </span>
-  );
-};
+}) => (
+  <span
+    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${VARIANT_CLASSES[variant]}`}
+  >
+    {dot && <span className={`w-1.5 h-1.5 rounded-full ${DOT_CLASSES[variant]}`} />}
+    {children}
+  </span>
+);
 
 export function emailStatusVariant(status: string): StatusBadgeProps['variant'] {
-  if (status === 'Valid format') return 'success';
-  if (status === 'Invalid format') return 'error';
+  if (status === 'Verified email') return 'success';
+  if (status === 'Provider-reported email' || status === 'Format-valid email') return 'info';
+  if (status === 'Invalid email') return 'error';
   return 'warning';
 }
 
 export function classificationVariant(status: string): StatusBadgeProps['variant'] {
-  if (status === 'B2B') return 'info';
-  if (status === 'Individual') return 'neutral';
+  if (status === 'Relevant buyer') return 'success';
+  if (status === 'Potential buyer') return 'info';
+  if (status === 'Low relevance' || status === 'Individual') return 'neutral';
   return 'warning';
 }
 
 export function outreachVariant(status: string): StatusBadgeProps['variant'] {
-  if (status === 'Simulated sent') return 'success';
-  if (status === 'Failed / Invalid') return 'error';
-  if (status === 'Drafted') return 'info';
+  if (status === 'SMTP Accepted') return 'success';
+  if (status === 'Failed') return 'error';
+  if (status === 'Simulated Test' || status === 'Draft') return 'info';
   return 'neutral';
 }

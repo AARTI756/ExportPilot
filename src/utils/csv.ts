@@ -1,29 +1,34 @@
 import Papa from 'papaparse';
-import type { Buyer, BuyerCategory, BuyerType, Campaign, LeadSource } from '../types/buyer';
-import { BUYER_CATEGORIES, LEAD_SOURCES } from '../data/sampleData';
-import { validateEmailFormat } from './validation';
+import type { Buyer, Campaign } from '../types/buyer';
+import { BUSINESS_CATEGORIES } from '../data/sampleData';
 
-export function exportBuyersToCSV(buyers: Buyer[], filename = 'exportpilot-buyers.csv'): void {
+export function exportBuyersToCSV(
+  buyers: Buyer[],
+  filename = 'exportpilot-buyers.csv'
+): void {
   const rows = buyers.map((b) => ({
     ID: b.id,
-    'Company Name': b.companyName,
-    'Contact Person': b.contactPerson,
+    'Company Name': b.company_name,
+    'Contact Name': b.contact_name,
     Designation: b.designation,
+    'Business Category': b.business_category,
+    'Product Relevance': b.product_relevance,
     Country: b.country,
     State: b.state,
     City: b.city,
-    'Product Category': b.productCategory,
-    'Buyer Type': b.buyerType,
-    'Buyer Category': b.buyerCategory,
+    'Full Address': b.full_address,
+    'Postal Code': b.postal_code,
     Website: b.website,
     Email: b.email,
+    'Email Status': b.email_status,
     Phone: b.phone,
-    'Lead Source': b.leadSource,
-    'Email Validation': b.emailStatus,
-    Classification: b.classificationStatus,
-    'Outreach Status': b.outreachStatus,
-    'Date Added': b.dateAdded,
-    Notes: b.notes ?? '',
+    'Phone Status': b.phone_status,
+    'Provider Source': b.provider_source,
+    'Source URL': b.source_url,
+    Classification: b.classification,
+    'Outreach Status': b.outreach_status,
+    'Date Discovered': b.date_discovered,
+    Notes: b.notes,
   }));
 
   const csv = Papa.unparse(rows);
@@ -31,25 +36,43 @@ export function exportBuyersToCSV(buyers: Buyer[], filename = 'exportpilot-buyer
 }
 
 export function exportReportToCSV(buyers: Buyer[], campaigns: Campaign[]): void {
-  const total = buyers.length;
-  const validEmails = buyers.filter((b) => b.emailStatus === 'Valid format').length;
-  const invalidEmails = buyers.filter((b) => b.emailStatus === 'Invalid format').length;
-  const missingEmails = buyers.filter((b) => b.emailStatus === 'Missing email').length;
-  const b2bCount = buyers.filter((b) => b.classificationStatus === 'B2B').length;
-  const indivCount = buyers.filter((b) => b.classificationStatus === 'Individual').length;
-  const unclassifiedCount = buyers.filter((b) => b.classificationStatus === 'Unclassified').length;
-  const simulatedSent = campaigns.reduce((acc, c) => acc + c.simulatedSentCount, 0);
-
   const summaryRows = [
-    { Metric: 'Total Buyers', Value: total },
-    { Metric: 'Valid Email Format', Value: validEmails },
-    { Metric: 'Invalid Email Format', Value: invalidEmails },
-    { Metric: 'Missing Email', Value: missingEmails },
-    { Metric: 'B2B Prospects', Value: b2bCount },
-    { Metric: 'Individual Buyers', Value: indivCount },
-    { Metric: 'Unclassified Buyers', Value: unclassifiedCount },
+    { Metric: 'Total Unique Companies', Value: buyers.length },
+    {
+      Metric: 'Emails Available',
+      Value: buyers.filter((b) => Boolean(b.email?.trim())).length,
+    },
+    {
+      Metric: 'Provider-Verified Emails',
+      Value: buyers.filter((b) => b.email_status === 'Verified email').length,
+    },
+    {
+      Metric: 'Format-Valid Emails',
+      Value: buyers.filter((b) =>
+        ['Verified email', 'Provider-reported email', 'Format-valid email'].includes(
+          b.email_status
+        )
+      ).length,
+    },
+    {
+      Metric: 'Invalid Emails',
+      Value: buyers.filter((b) => b.email_status === 'Invalid email').length,
+    },
+    {
+      Metric: 'Missing Emails',
+      Value: buyers.filter((b) => b.email_status === 'Missing email').length,
+    },
+    {
+      Metric: 'Relevant Buyers',
+      Value: buyers.filter((b) => b.classification === 'Relevant buyer').length,
+    },
     { Metric: 'Total Campaigns', Value: campaigns.length },
-    { Metric: 'Simulated Emails Sent', Value: simulatedSent },
+    {
+      Metric: 'SMTP Accepted Messages',
+      Value: campaigns
+        .filter((c) => c.delivery_mode === 'smtp')
+        .reduce((acc, c) => acc + Number(c.accepted_count ?? 0), 0),
+    },
   ];
 
   const csv = Papa.unparse(summaryRows);
@@ -68,8 +91,26 @@ function triggerCSVDownload(csvContent: string, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+export interface ParsedCsvBuyerInput {
+  companyName: string;
+  contactName: string;
+  designation: string;
+  businessCategory: string;
+  productRelevance: string;
+  country: string;
+  state: string;
+  city: string;
+  fullAddress: string;
+  postalCode: string;
+  website: string;
+  email: string;
+  phone: string;
+  providerSource: string;
+  notes: string;
+}
+
 export interface CSVImportResult {
-  buyers: Buyer[];
+  buyers: ParsedCsvBuyerInput[];
   warnings: string[];
   error?: string;
 }
@@ -86,25 +127,11 @@ function pickField(row: Record<string, string>, candidates: string[]): string {
   return '';
 }
 
-function normalizeCategory(raw: string): BuyerCategory {
-  const match = BUYER_CATEGORIES.find(
+function normalizeCategory(raw: string): string {
+  const match = BUSINESS_CATEGORIES.find(
     (c) => c.toLowerCase() === raw.trim().toLowerCase()
   );
   return match ?? 'Other';
-}
-
-function normalizeSource(raw: string): LeadSource {
-  const match = LEAD_SOURCES.find(
-    (s) => s.toLowerCase() === raw.trim().toLowerCase()
-  );
-  return match ?? 'Manual Entry';
-}
-
-function normalizeBuyerType(raw: string): BuyerType {
-  const lower = raw.trim().toLowerCase();
-  if (lower === 'b2b' || lower === 'business buyer') return 'B2B';
-  if (lower === 'individual' || lower === 'individual buyer') return 'Individual';
-  return 'Unclassified';
 }
 
 export function parseBuyersFromCSV(file: File): Promise<CSVImportResult> {
@@ -148,6 +175,7 @@ export function parseBuyersFromCSV(file: File): Promise<CSVImportResult> {
             'companyname',
             'email',
             'contact',
+            'contact name',
             'contact person',
             'website',
             'country',
@@ -165,49 +193,50 @@ export function parseBuyersFromCSV(file: File): Promise<CSVImportResult> {
         }
 
         const warnings: string[] = [];
-        const today = new Date().toISOString().slice(0, 10);
-        const imported: Buyer[] = [];
+        const imported: ParsedCsvBuyerInput[] = [];
 
         results.data.forEach((row, idx) => {
-          const companyName = pickField(row, ['Company Name', 'companyName', 'company', 'business']);
-          const contactPerson = pickField(row, ['Contact Person', 'contactPerson', 'contact', 'name']);
+          const companyName = pickField(row, [
+            'Company Name',
+            'companyName',
+            'company',
+            'business',
+          ]);
+          const contactName = pickField(row, [
+            'Contact Name',
+            'Contact Person',
+            'contactName',
+            'contact',
+          ]);
           const email = pickField(row, ['Email', 'email', 'email address']);
 
-          if (!companyName && !contactPerson && !email) {
-            warnings.push(`Row ${idx + 2}: Skipped empty row without company, contact, or email.`);
+          if (!companyName && !contactName && !email) {
+            warnings.push(`Row ${idx + 2}: Skipped empty row.`);
             return;
           }
 
-          const buyerType = normalizeBuyerType(
-            pickField(row, ['Buyer Type', 'buyerType', 'classification', 'type'])
-          );
-
           imported.push({
-            id: `IMP-${Date.now().toString().slice(-4)}-${idx + 1}`,
-            companyName: companyName || contactPerson || `Imported Lead #${idx + 1}`,
-            contactPerson: contactPerson || 'Unassigned Contact',
-            designation: pickField(row, ['Designation', 'Job Designation', 'title', 'role']) || 'Buyer',
-            country: pickField(row, ['Country', 'country']) || 'United States',
-            state: pickField(row, ['State', 'state', 'region']) || '',
-            city: pickField(row, ['City', 'city']) || '',
-            productCategory:
-              pickField(row, ['Product Category', 'productCategory', 'product']) || 'Singing Bowls',
-            buyerType,
-            buyerCategory: normalizeCategory(
-              pickField(row, ['Buyer Category', 'buyerCategory', 'category'])
+            companyName: companyName || contactName || `Imported Lead #${idx + 1}`,
+            contactName,
+            designation: pickField(row, ['Designation', 'Job Designation', 'title']),
+            businessCategory: normalizeCategory(
+              pickField(row, ['Business Category', 'Buyer Category', 'category'])
             ),
+            productRelevance: pickField(row, [
+              'Product Relevance',
+              'Product Category',
+              'product',
+            ]),
+            country: pickField(row, ['Country', 'country']) || 'United States',
+            state: pickField(row, ['State', 'state', 'region']),
+            city: pickField(row, ['City', 'city']),
+            fullAddress: pickField(row, ['Full Address', 'Address', 'address']),
+            postalCode: pickField(row, ['Postal Code', 'Zip', 'postalCode']),
             website: pickField(row, ['Website', 'website', 'url', 'domain']),
             email,
             phone: pickField(row, ['Phone', 'phone', 'telephone']),
-            leadSource: normalizeSource(
-              pickField(row, ['Lead Source', 'leadSource', 'source'])
-            ),
-            emailStatus: validateEmailFormat(email),
-            classificationStatus: buyerType,
-            outreachStatus: 'Not contacted',
-            dateAdded: pickField(row, ['Date Added', 'dateAdded']) || today,
+            providerSource: 'CSV Import',
             notes: pickField(row, ['Notes', 'notes']),
-            isDemo: false,
           });
         });
 

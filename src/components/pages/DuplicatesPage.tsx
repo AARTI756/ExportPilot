@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CopyCheck, CheckCircle2, Info, Trash2 } from 'lucide-react';
+import { apiRequest } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge, emailStatusVariant } from '../ui/StatusBadge';
 import { EmptyState } from '../ui/EmptyState';
@@ -7,8 +8,7 @@ import { Modal } from '../ui/Modal';
 import type { DuplicateGroup } from '../../types/buyer';
 
 export const DuplicatesPage: React.FC = () => {
-  const { duplicateGroups, resolveDuplicateGroup, addToast } = useApp();
-
+  const { duplicateGroups, refreshAll, addToast } = useApp();
   const [selectedKeep, setSelectedKeep] = useState<Record<string, string>>({});
   const [confirmGroup, setConfirmGroup] = useState<DuplicateGroup | null>(null);
 
@@ -17,51 +17,57 @@ export const DuplicatesPage: React.FC = () => {
       const next = { ...prev };
       duplicateGroups.forEach((g) => {
         if (!next[g.id] || !g.records.some((r) => r.id === next[g.id])) {
-          // Default to the first record with valid email, or first record
           const preferred =
-            g.records.find((r) => r.emailStatus === 'Valid format') ??
+            g.records.find((r) => r.email_status === 'Verified email') ??
+            g.records.find((r) => Boolean(r.email)) ??
             g.records[0];
-          next[g.id] = preferred.id;
+          if (preferred) next[g.id] = preferred.id;
         }
       });
       return next;
     });
   }, [duplicateGroups]);
 
-  const handleConfirmResolve = () => {
+  const handleConfirmMerge = async () => {
     if (!confirmGroup) return;
     const keepId = selectedKeep[confirmGroup.id] ?? confirmGroup.records[0].id;
     const removeIds = confirmGroup.records
       .map((r) => r.id)
       .filter((id) => id !== keepId);
 
-    resolveDuplicateGroup(keepId, removeIds, confirmGroup.matchType);
-    addToast(
-      'success',
-      'Duplicate group resolved',
-      `Retained record ${keepId} and removed ${removeIds.length} duplicate(s).`
-    );
-    setConfirmGroup(null);
+    try {
+      await apiRequest('/api/buyers/duplicates/merge', {
+        method: 'POST',
+        body: JSON.stringify({ keepId, removeIds }),
+      });
+      setConfirmGroup(null);
+      await refreshAll();
+      addToast(
+        'success',
+        'Duplicates merged',
+        `Retained primary company record and merged ${removeIds.length} duplicate(s) with source & contact history preserved.`
+      );
+    } catch (err) {
+      addToast('error', 'Merge failed', err instanceof Error ? err.message : undefined);
+    }
   };
 
   return (
     <div className="space-y-5">
-      {/* Explanation */}
       <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
         <Info className="w-4.5 h-4.5 text-blue-600 shrink-0 mt-0.5" />
         <div className="text-xs text-blue-900 leading-relaxed">
-          <span className="font-semibold">Manual Review Required:</span> ExportPilot
-          detects potential duplicates using normalized email addresses, normalized
-          website domains, and company name + country pairs. Records are never deleted
-          automatically—select which record to retain for each group.
+          <span className="font-semibold">Cross-Provider Deduplication:</span>{' '}
+          Exact duplicates are automatically prevented on ingestion by Place ID, domain,
+          and email. Fuzzy and secondary matches appear below for manual review and merging.
         </div>
       </div>
 
       {duplicateGroups.length === 0 ? (
         <EmptyState
           icon={CheckCircle2}
-          title="No duplicate records detected"
-          description="All records in your Buyer Database have unique emails, domains, and company + country combinations."
+          title="No duplicate groups pending review"
+          description="All stored companies are unique across Place ID, domain, email, phone, and fuzzy name checks."
         />
       ) : (
         <div className="space-y-4">
@@ -78,7 +84,7 @@ export const DuplicatesPage: React.FC = () => {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold text-slate-900">
-                          {group.matchType} Match
+                          {group.matchType}
                         </span>
                         <StatusBadge variant="warning">
                           {group.records.length} records
@@ -87,14 +93,13 @@ export const DuplicatesPage: React.FC = () => {
                       <p className="text-xs text-slate-500 mt-0.5">{group.reason}</p>
                     </div>
                   </div>
-
                   <button
                     type="button"
                     onClick={() => setConfirmGroup(group)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-blue-600 hover:bg-blue-700"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Retain Selected & Remove Others
+                    Merge Into Selected
                   </button>
                 </div>
 
@@ -104,7 +109,7 @@ export const DuplicatesPage: React.FC = () => {
                     return (
                       <label
                         key={rec.id}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 cursor-pointer transition-colors ${
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 cursor-pointer ${
                           isSelected ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'
                         }`}
                       >
@@ -114,44 +119,29 @@ export const DuplicatesPage: React.FC = () => {
                             name={`keep-${group.id}`}
                             checked={isSelected}
                             onChange={() =>
-                              setSelectedKeep((prev) => ({
-                                ...prev,
-                                [group.id]: rec.id,
-                              }))
+                              setSelectedKeep((prev) => ({ ...prev, [group.id]: rec.id }))
                             }
                             className="mt-1 text-blue-600"
                           />
                           <div className="text-xs space-y-0.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-[11px] text-slate-500">
-                                {rec.id}
-                              </span>
+                            <div className="flex items-center gap-2">
                               <span className="font-semibold text-slate-900">
-                                {rec.companyName}
+                                {rec.company_name}
                               </span>
-                              {isSelected && (
-                                <StatusBadge variant="info">Retain</StatusBadge>
-                              )}
+                              {isSelected && <StatusBadge variant="info">Retain</StatusBadge>}
                             </div>
                             <p className="text-slate-600">
-                              {rec.contactPerson} ({rec.designation}) • {rec.city},{' '}
-                              {rec.state}, {rec.country}
+                              {[rec.city, rec.state, rec.country].filter(Boolean).join(', ')} •{' '}
+                              {rec.provider_source}
                             </p>
                             <p className="text-slate-500">
-                              Email: {rec.email || '—'} • Website:{' '}
-                              {rec.website || '—'} • Source: {rec.leadSource}
+                              Email: {rec.email || '—'} • Website: {rec.website || '—'}
                             </p>
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
-                          <StatusBadge
-                            variant={emailStatusVariant(rec.emailStatus)}
-                            dot
-                          >
-                            {rec.emailStatus}
-                          </StatusBadge>
-                        </div>
+                        <StatusBadge variant={emailStatusVariant(rec.email_status)} dot>
+                          {rec.email_status}
+                        </StatusBadge>
                       </label>
                     );
                   })}
@@ -162,44 +152,35 @@ export const DuplicatesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Confirmation Modal */}
       <Modal
         open={!!confirmGroup}
         onClose={() => setConfirmGroup(null)}
-        title="Confirm Duplicate Resolution"
+        title="Confirm Duplicate Merge"
         maxWidth="md"
         footer={
           <>
             <button
               type="button"
               onClick={() => setConfirmGroup(null)}
-              className="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+              className="px-3.5 py-2 rounded-lg text-xs border border-slate-200 text-slate-700"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={handleConfirmResolve}
-              className="px-3.5 py-2 rounded-lg text-xs font-medium text-white bg-blue-600 hover:bg-blue-700"
+              onClick={handleConfirmMerge}
+              className="px-3.5 py-2 rounded-lg text-xs bg-blue-600 text-white hover:bg-blue-700"
             >
-              Confirm Resolution
+              Confirm Merge
             </button>
           </>
         }
       >
-        {confirmGroup && (
-          <p className="text-sm text-slate-600">
-            You are about to retain record{' '}
-            <span className="font-semibold text-slate-900">
-              {selectedKeep[confirmGroup.id]}
-            </span>{' '}
-            and remove{' '}
-            <span className="font-semibold text-slate-900">
-              {confirmGroup.records.length - 1}
-            </span>{' '}
-            duplicate record(s) from your local database.
-          </p>
-        )}
+        <p className="text-sm text-slate-600">
+          Merge {confirmGroup ? confirmGroup.records.length - 1 : 0} duplicate record(s)
+          into the selected primary company? All linked contacts and source provenance
+          records will be preserved.
+        </p>
       </Modal>
     </div>
   );
